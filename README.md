@@ -48,17 +48,6 @@ Go 核心把它转成 `code: "source_unavailable"`，App 详情页显示「剧�
 
 **双保险**：`detail()` 里的屏蔽仍在（即使缓存未命中直接点进详情，无资源剧也显示"已下架"）。
 
-## 与 xkong5 模块的区别
-
-| 项 | xkong5 | hanjugo |
-|---|---|---|
-| 分类路由 | `/fenlei/{数字id}` | `/list/{拼音slug}.html` |
-| 详情路由 | `/xing/{id}` | `/k/{id}.html` |
-| 播放路由 | `/kong/{id}/{line}/{ep}` | `/b/{id}-{line}-{ep}.html` |
-| 卡片类 | `.t13-card` | `.myui-vodlist__box` |
-| 播放变量 | `var player_aaaa` | `var player_data` |
-
-两者同为 MACCMS 二开，套路一致，只是路由命名和类名不同——这正是模块适配站点时要改的地方。
 
 ## 已验证
 
@@ -67,22 +56,6 @@ Go 核心把它转成 `code: "source_unavailable"`，App 详情页显示「剧�
 | JS 语法 / goja 加载 | 通过 |
 | 5 个导出函数齐全 | 通过 |
 | 解析选择器与真实 DOM 匹配 | 通过：48 张 `.myui-vodlist__box`、封面在 data-original、分页 1-5/41 |
-
-## 未验证：端到端网络请求
-
-moduletool 里 Go 核心访问该站**卡住超时**（curl 直连 200）。这与 xkong5 的 403 同属 Go 核心网络层与该站的兼容问题（HTTP/2 + TLS 指纹），模块层无法解决。按你定的"不兼容不修改"原则，未改 Go 核心。
-
-真实 App 里若要使用，方向同 xkong5：走代理出口，或改 Go 核心网络层。
-
-## 关键坑
-
-- 必须导出 `validCategory`，否则报"内容分类无效"。
-- `browserFingerprint: true` 要生效，manifest 必须同时有 `aliases` 和 `baseUrl` 含目标域名（只写 `hosts` 不够）。
-- 播放变量是 `player_data`，别写成 xkong5 的 `player_aaaa`。
-- **`resolveMedia` 的 task 没有 `pageUrl`/`videoUrl` 顶层字段**：播放页地址要自己塞进 detail 分集的 `chapter.videoUrl`，再从 `task.chapter.videoUrl` 取；返回字段是 `{ url, referer }`（不是 `videoUrl`）。之前写错导致"缺少播放页地址"，已修。
-- **`player_data` 变量后没有分号**：页面是 `var player_data={...}</script>`，正则若写成 `(\{[\s\S]*?\})\s*;` 会因强制匹配分号而失败。已改为 `(\{[\s\S]*?\})\s*(?:;|<|\s|$)`，用 goja 实测能解析出 url。之前写错导致"播放地址解析失败"，已修。
-- 封面取 `data-original`（懒加载），不是 `src`。
-- 剧集/分集 ID 用 `host.dramaId`/`host.chapterId` 生成，发布后格式不能改。
 
 ## 合规提醒
 
