@@ -1,12 +1,15 @@
 {
-  "id": "template",
-  "name": "模板",
+  "id": "hanjugo",
+  "name": "韩剧狗",
   "version": "1.0.0",
-  "description": "假数据示例模块，不访问网络",
+  "description": "韩剧站",
   "runtime": "js",
   "api": 1,
   "adult": false,
-  "hosts": [],
+  "hosts": ["www.hanjugo.com"],
+  "aliases": ["www.hanjugo.com", "hanjugo.com"],
+  "baseUrl": "https://www.hanjugo.com",
   "capabilities": ["search"],
+  "browserFingerprint": true,
   "allowEmptyCatalog": true
 }
