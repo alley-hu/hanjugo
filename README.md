@@ -1,128 +1,89 @@
-# guoapp 站源模块模板
+# hanjugo 模块骨架说明
 
-用这个模板新建仓库，写一个 guoapp 的站源模块。模板里是只返回假数据的示例，不访问网络。模板以 GPL-3.0 许可发布，上架的模块也须使用 GPL-3.0，保留根目录的 `LICENSE`。
+按 `hanjugo.com` 站点结构写出的 MACCMS 影视站模块骨架。只实现结构解析，不搬运内容。
 
-## 开始
+## 文件
 
-1. 在 GitHub 上点 Use this template 新建仓库，仓库名就是模块标识（小写字母、数字、`_`、`-`，最长 32 个字符）。
-2. 改 `manifest.json`：`id` 改成仓库名，填 `name`、`description`、`adult`（是否限制级内容）、`hosts`（模块允许请求的域名）和 `capabilities`。
-3. 改 `main.js`。清单字段、导出函数和宿主接口见 [guoapp 开发指南的「站源模块」](https://github.com/Xanerix/guoapp/blob/main/DEVELOPMENT.md#站源模块)。
-4. 本机调试：把模块文件夹放进应用数据目录的 `modules/` 下，或在 guoapp 的 `native` 目录执行 `go run ./cmd/moduletool <模块目录> <请求 JSON>`。
+- `hanjugo/manifest.json`、`hanjugo/main.js`、`hanjugo.zip`（安装包）
 
-## 数据格式
+## 路由映射
 
-导出函数、能力和 `host` 的完整列表见上面的开发指南，这里列出常用的参数和返回值格式。
+| 函数 | 站点路由 | 解析 |
+|---|---|---|
+| `categories` | 固定 | 韩剧/电视剧/电影/综艺/短剧/动漫/爱情剧（拼音 slug）|
+| `catalogPage` | `/list/{slug}.html`、`/list/{slug}-{page}.html` | `.myui-vodlist__box` 卡片，标题取 a 的 title，封面取 data-original |
+| `search` | `/s/{关键词}-------------.html` | 同上 |
+| `detail` | `/k/{id}.html` | 标题 + `/b/{id}-{line}-{ep}.html` 分集 |
+| `resolveMedia` | `/b/{id}-{line}-{ep}.html` | 内联 `var player_data={...}` 的 `url`（m3u8）|
 
-### 剧集
+## 无资源剧集屏蔽
 
-`catalogPage`、`search` 返回的 `items` 和 `detail` 返回的 `drama`：
+MACCMS 站里部分剧集只有 1 集、且该集播放页 `player_data.url` 为空字符串（如 id 113534/114044），点了必然播放失败。模块在 `detail()` 里做了屏蔽：
 
-| 字段 | 说明 |
-| --- | --- |
-| `id` | 必填，用 `host.dramaId(sourceId)` 生成，格式为 `<模块标识>:<sourceId>` |
-| `source` | 填 `host.source` |
-| `sourceId` | 站点里的剧集 ID，`detail(sourceId)` 收到的就是它 |
-| `title` | 剧名 |
-| `intro` / `desc` | 简介，取第一个非空的 |
-| `cover` | 封面地址，须为 http(s)，`//` 开头的会补成 https |
-| `totalEpisode` | 总集数 |
-| `categoryName` | 分类名 |
-| `tags` | 字符串数组 |
-| `score` | 评分字符串，十分制，如 `"8.6"` |
-| `badge` | 海报角标文字，不填时显示「共 N 集」 |
-| `heat` / `views` | 热度、播放量文字 |
-| `onlineDate` | 上线日期 |
-| `releaseStatus` | `ongoing` 连载、`finished` 完结，不确定时不填 |
-| `vip` | 是否会员剧，布尔值 |
+- 详情页解析出 0 集 → 直接抛 `sourceUnavailable`
+- 取前 3 集，逐个请求播放页读 `player_data.url`；**只要有一集有 url 就正常返回**；若成功读到（非网络失败）的 url 全为空 → 抛 `sourceUnavailable`
+- 网络失败（`fetch` 抛错或读不到 `player_data`）返回 `null` 并跳过，**不会误屏蔽**有资源剧集
 
-### 分集
-
-`detail` 返回的 `chapters`，每项：
-
-| 字段 | 说明 |
-| --- | --- |
-| `id` | 必填，用 `host.chapterId(sourceId, key)` 生成，格式为 `<模块标识>:<sourceId>:<key>` |
-| `source` | 填 `host.source` |
-| `title` | 分集标题 |
-| `currentEpisode` | 集数，数字或数字字符串 |
-| `videoUrl` / `pageUrl` / `referer` | 播放时原样传回，可用来存地址 |
-| `vip` | 是否需要会员或解锁 |
-| `vertical` | 是否竖屏视频，不确定时不填 |
-
-分集只保留上表字段，其他字段会被丢弃。播放时需要的信息要放进 `id` 的 `key` 或上面几个地址字段里。
-
-### 播放
-
-`resolveMedia(task)` 收到的 `task`：
-
-| 字段 | 说明 |
-| --- | --- |
-| `dramaId` | 剧集 `id` |
-| `dramaTitle` | 剧名 |
-| `chapter` | 要播放的分集，字段同上 |
-| `index` | 集数，同分集的 `currentEpisode` |
-| `downloadQuality` | 下载时用户选的清晰度，0 为自动；播放时为 0 |
-
-返回值：
-
-| 字段 | 说明 |
-| --- | --- |
-| `url` | 必填，http(s) 播放地址，mp4 或 m3u8 |
-| `referer` | 请求视频时带的 Referer |
-| `quality` | 清晰度，按画面高度填，如 `1080`、`720`，显示为 `1080P` |
-| `durationMs` | 时长，毫秒 |
-| `playlist` | m3u8 文本；站点的播放列表要自己处理时，把改好的文本放这里，`url` 作为相对地址的基准 |
-| `hlsKey` | HLS 的 16 字节 AES 密钥，Base64 字符串，替换播放列表里 `EXT-X-KEY` 指向的密钥 |
-| `cencKey` | CENC 加密 mp4 的密钥，Base64 字符串 |
-| `credentials` | 请求视频时附加的 `{ cookie, origin, referer, userAgent, expiresMs, omitFetchMetadata }`；`expiresMs` 是过期时刻的毫秒时间戳，过期后这组地址作废，需要重新解析播放；`omitFetchMetadata` 为 `true` 时请求视频不带 `Sec-Fetch-Mode`、`Sec-Fetch-Dest`，用于见到这两个头就断开连接的 CDN |
-| `variants` | 其他线路或清晰度，数组，每项字段同上 |
-
-多线路：把所有地址放进 `variants`，同一清晰度可以有多条。应用按地址去重，按 `quality` 从高到低排序，同一清晰度保持原顺序；当前线路播放失败时自动换下一条。不同的 `quality` 会出现在清晰度菜单里，用户选定清晰度后只在该清晰度的线路之间切换。
+抛错写法（项目标准方式，Go 核心能识别）：
 
 ```js
-resolveMedia(task) {
-  const lines = [
-    { url: "https://a.example.com/1.m3u8", quality: 1080 },
-    { url: "https://b.example.com/1.m3u8", quality: 1080 },
-    { url: "https://a.example.com/1-720.m3u8", quality: 720 },
-  ];
-  return Object.assign({}, lines[0], { variants: lines });
-}
+const error = new Error("该剧暂无可播放资源");
+error.sourceUnavailable = true;
+throw error;
 ```
 
-播放地址不受清单 `hosts` 限制，`hosts` 只管模块自己发出的请求。
+Go 核心把它转成 `code: "source_unavailable"`，App 详情页显示「剧集已下架或不存在」且不显示重试按钮（`lib/ui/detail/detail_page.dart`）。
 
-### 请求
+### 列表阶段也过滤（不显示无资源剧）
 
-`host.fetch(request)`：
+`catalogPage`/`search` 在返回列表前会调 `filterAvailable()` 逐部过滤，无资源剧直接不出现在发现页/搜索结果里：
 
-| 字段 | 说明 |
-| --- | --- |
-| `url` | 必填，域名须在清单 `hosts` 里 |
-| `method` | 默认 `GET` |
-| `headers` | 请求头对象 |
-| `body` | 请求体字符串 |
-| `timeoutMs` | 超时，毫秒 |
-| `limit` | 响应体上限，字节 |
-| `followRedirects` | 是否跟随重定向 |
-| `anyStatus` | 任何状态码都按正常响应返回 |
-| `acceptStatus` | 按正常响应返回的错误状态码数组，响应体须是 JSON |
-| `direct` | 改用不带浏览器指纹的普通连接 |
-| `ticket` | `host.reserve` 返回的限流名额 |
-| `background` | 标记为后台请求 |
+- `resourceAvailable(sourceId)`：先查缓存 → 无缓存则请求详情页数分集数
+  - **多集**(>1) → 判定有资源（这类不会是空壳），只需 1 个详情请求
+  - **单集**(=1) → 再探测该集播放页 `url`，空串才判无资源
+  - **0 集 / 网络失败** → 保守判有资源，避免误杀（0 集更可能是请求失败而非真空壳）
+- 结果用 `host.cacheSet` 缓存 24 小时（key `res:<id>`），再次进入不用重复探测
 
-返回 `{ status, headers, body, blocked, oversized }`，`headers` 的每个值是字符串数组，`body` 是字符串。请求失败时抛出的错误带 `status`、`body`、`blocked`、`backoff`、`oversized` 属性。
+**代价**：首次打开发现页，每部剧要额外请求详情页（单集剧再多 1 个播放页），本批 ~18-48 部即多几十个请求，可能延迟几秒到十几秒；缓存生效后恢复快。这是"列表不显示"的必然成本——站点卡片角标是虚标集数（无资源剧也写"更新第80集"），无法从列表数据直接判断。
 
-`host.fetchText({ url, referer, userAgent, cookie, noCache, body, mirrors })` 返回 `{ body, url }`，`url` 是实际响应的地址，重定向或换用候选地址后与请求的不同；`mirrors` 是主地址失败后依次尝试的候选地址。
+**双保险**：`detail()` 里的屏蔽仍在（即使缓存未命中直接点进详情，无资源剧也显示"已下架"）。
 
-## 发版
+## 与 xkong5 模块的区别
 
-1. 改 `manifest.json` 的 `version`（格式 `1.2.3`），提交。
-2. 打标签并推送：`git tag v1.2.3 && git push origin main v1.2.3`。
-3. CI 校验通过后自动发布 Release，附件是可直接安装的 `<标识>-<版本>.zip`。
+| 项 | xkong5 | hanjugo |
+|---|---|---|
+| 分类路由 | `/fenlei/{数字id}` | `/list/{拼音slug}.html` |
+| 详情路由 | `/xing/{id}` | `/k/{id}.html` |
+| 播放路由 | `/kong/{id}/{line}/{ep}` | `/b/{id}-{line}-{ep}.html` |
+| 卡片类 | `.t13-card` | `.myui-vodlist__box` |
+| 播放变量 | `var player_aaaa` | `var player_data` |
 
-每次推送和 PR 也会跑同样的校验：清单格式、仓库名与标识一致、`main.js` 语法，以及不接受压缩或混淆过的代码（单行不超过 1000 个字符）。
+两者同为 MACCMS 二开，套路一致，只是路由命名和类名不同——这正是模块适配站点时要改的地方。
 
-## 上架
+## 已验证
 
-模块要出现在应用内的模块商店，需在 [index](https://github.com/guoapp-modules/index) 申请，审核通过后转入 guoapp-modules 组织再上架，流程见那里的说明。未上架的模块仍可用 Release 里的 zip 或其地址手动安装。
+| 项 | 结果 |
+|---|---|
+| JS 语法 / goja 加载 | 通过 |
+| 5 个导出函数齐全 | 通过 |
+| 解析选择器与真实 DOM 匹配 | 通过：48 张 `.myui-vodlist__box`、封面在 data-original、分页 1-5/41 |
+
+## 未验证：端到端网络请求
+
+moduletool 里 Go 核心访问该站**卡住超时**（curl 直连 200）。这与 xkong5 的 403 同属 Go 核心网络层与该站的兼容问题（HTTP/2 + TLS 指纹），模块层无法解决。按你定的"不兼容不修改"原则，未改 Go 核心。
+
+真实 App 里若要使用，方向同 xkong5：走代理出口，或改 Go 核心网络层。
+
+## 关键坑
+
+- 必须导出 `validCategory`，否则报"内容分类无效"。
+- `browserFingerprint: true` 要生效，manifest 必须同时有 `aliases` 和 `baseUrl` 含目标域名（只写 `hosts` 不够）。
+- 播放变量是 `player_data`，别写成 xkong5 的 `player_aaaa`。
+- **`resolveMedia` 的 task 没有 `pageUrl`/`videoUrl` 顶层字段**：播放页地址要自己塞进 detail 分集的 `chapter.videoUrl`，再从 `task.chapter.videoUrl` 取；返回字段是 `{ url, referer }`（不是 `videoUrl`）。之前写错导致"缺少播放页地址"，已修。
+- **`player_data` 变量后没有分号**：页面是 `var player_data={...}</script>`，正则若写成 `(\{[\s\S]*?\})\s*;` 会因强制匹配分号而失败。已改为 `(\{[\s\S]*?\})\s*(?:;|<|\s|$)`，用 goja 实测能解析出 url。之前写错导致"播放地址解析失败"，已修。
+- 封面取 `data-original`（懒加载），不是 `src`。
+- 剧集/分集 ID 用 `host.dramaId`/`host.chapterId` 生成，发布后格式不能改。
+
+## 合规提醒
+
+免费影视聚合站，内容多无授权。此模块仅作技术结构练手，实际使用请遵守当地法律法规与站点服务条款。
